@@ -1,0 +1,38 @@
+# docker-compose.yml
+services:
+  thesis-writer:
+    build: .
+    container_name: thesis_generator_bot
+    env_file:
+      - .env
+    volumes:
+      # 2. Map the local 'output' folder to the container's '/app/output'
+      - ./output:/app/output
+
+  pandoc-converter:
+    image: pandoc/extra:latest
+    volumes:
+      - ./output:/data      
+      - ./:/config          
+    working_dir: /data
+    entrypoint: /bin/sh -c
+    command: >
+      "touch .processed.log &&
+      while true; do 
+        for f in *.md; do 
+          [ -f \"$$f\" ] || continue;
+          DOCX=\"$${f%.md}.docx\";
+          LAST_CONV=$$(grep \"^$$f:\" .processed.log | cut -d':' -f2);
+          CURR_MOD=$$(stat -c %Y \"$$f\");
+          
+          if [ \"$$CURR_MOD\" != \"$$LAST_CONV\" ]; then
+            echo \"Processing $$DOCX...\";
+            pandoc \"$$f\" -o \"$$DOCX\" --reference-doc=/config/custom-reference.docx --citeproc --bibliography=sources.bib --csl=/config/iso690-author-date-en.csl --lua-filter=/config/diagram.lua --metadata lang=pl-PL;
+            
+            grep -v \"^$$f:\" .processed.log > .processed.tmp 2>/dev/null;
+            echo \"$$f:$$CURR_MOD\" >> .processed.tmp;
+            mv .processed.tmp .processed.log;
+          fi;
+        done; 
+        sleep 10; 
+      done"
